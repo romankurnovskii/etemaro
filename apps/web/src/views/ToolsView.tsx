@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { CopyButton } from '../components/CopyButton'
 import { Button, Field } from '../components/ui'
 import { fetchJson } from '../lib/api'
+import { enumOptionValue, enumValueFromOption, UNSET_ENUM } from '../lib/enumSelect'
 import type { JsonSchema, ToolDescriptor } from '../lib/ipc'
 import { useUiStore } from '../stores/uiStore'
 
@@ -182,10 +183,18 @@ function ToolField({
   const inputId = `tool-field-${name}`
   let input: ReactNode
   if (Array.isArray(schema.enum)) {
+    const options = schema.enum
     input = (
-      <select id={inputId} value={String(value ?? '')} onChange={(e) => onChange(e.target.value)}>
-        {schema.enum.map((v) => (
-          <option key={String(v)} value={String(v)}>
+      <select
+        id={inputId}
+        required={required}
+        value={enumOptionValue(options, value)}
+        onChange={(e) => onChange(enumValueFromOption(options, e.target.value))}
+      >
+        <option value={UNSET_ENUM}>{required ? 'Select…' : '— unset —'}</option>
+        {options.map((v, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: enum order is fixed by the tool schema and the index is the option value
+          <option key={i} value={String(i)}>
             {String(v)}
           </option>
         ))}
