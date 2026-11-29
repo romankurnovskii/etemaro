@@ -1,5 +1,12 @@
 version: 2
 updates:
+  # ONE npm entry at the workspace root, on purpose.
+  # pnpm-workspace.yaml (packages/*, apps/*) + the single root pnpm-lock.yaml make
+  # the whole monorepo one project. Per-directory npm entries were treated as
+  # independent projects: they bumped a sub-package manifest without regenerating
+  # the root lockfile, so CI install failed permanently with
+  # ERR_PNPM_OUTDATED_LOCKFILE (PRs #572, #574, #576). Dependabot resolves the
+  # workspace from pnpm-workspace.yaml and updates every manifest plus pnpm-lock.yaml.
   - package-ecosystem: 'npm'
     directory: '/'
     schedule:
@@ -8,36 +15,9 @@ updates:
     ignore:
       # @meteora-ag/dlmm (latest 1.9.14) pins @solana/web3.js ^1.91.6; v3 breaks DLMM at runtime.
       # Runtime evidence: task #261108.24 / PR #482. Revisit once dlmm supports web3.js v3.
+      # Applies workspace-wide, so it also covers packages/core.
       - dependency-name: '@solana/web3.js'
         versions: ['>=2.0.0']
-
-  - package-ecosystem: 'npm'
-    directory: 'packages/cli'
-    schedule:
-      interval: 'weekly'
-    versioning-strategy: increase
-
-  - package-ecosystem: 'npm'
-    directory: 'packages/core'
-    schedule:
-      interval: 'weekly'
-    versioning-strategy: increase
-    ignore:
-      # See root entry: web3.js v3 is incompatible with @meteora-ag/dlmm 1.9.14 at runtime.
-      - dependency-name: '@solana/web3.js'
-        versions: ['>=2.0.0']
-
-  - package-ecosystem: 'npm'
-    directory: 'packages/daemon'
-    schedule:
-      interval: 'weekly'
-    versioning-strategy: increase
-
-  - package-ecosystem: 'npm'
-    directory: 'apps/web'
-    schedule:
-      interval: 'weekly'
-    versioning-strategy: increase
 
   - package-ecosystem: 'github-actions'
     directory: '/'
