@@ -19,9 +19,11 @@ import {
   notifyTransactionError,
   sendMessage,
   setChatId,
+  splitTelegramText,
   startPolling,
   stopPolling,
   summarizeToolResult,
+  TELEGRAM_MAX_CHARS,
   withDryRunTag,
 } from './TelegramAdapter.js'
 
@@ -388,6 +390,97 @@ describe('TelegramAdapter notifications', () => {
       }),
     ).rejects.toThrow(/proof-of-execution/i)
     expect(sentText).toBe('')
+  })
+})
+
+describe('TelegramAdapter long messages (#140)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    config.connection.telegramBotToken = 'test_token'
+    config.connection.telegramChatId = '123456'
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    if (config.connection) {
+      config.connection.telegramBotToken = undefined
+      config.connection.telegramChatId = undefined
+    }
+  })
+
+  const okFetch = () =>
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      async () =>
+        ({
+          ok: true,
+          status: 200,
+          json: async () => ({ ok: true, result: { message_id: 1 } }),
+        }) as any,
+    )
+
+  // Ignore chat-action pings: only text-bearing calls are assertions targets.
+  const bodies = (spy: { mock: { calls: any[][] } }) =>
+    spy.mock.calls.map(([, init]) => JSON.parse(String(init?.body))).filter((body) => typeof body.text === 'string')
+
+  it('leaves short text as a single chunk', () => {
+    expect(splitTelegramText('hello')).toEqual(['hello'])
+  })
+
+  it('splits on paragraph boundaries and keeps every character', () => {
+    const paragraph = `${'word '.repeat(120)}end.`
+    const text = Array.from({ length: 12 }, () => paragraph).join('\n\n')
+
+    const chunks = splitTelegramText(text)
+
+    expect(chunks.length).toBeGreaterThan(1)
+    for (const chunk of chunks) expect(chunk.length).toBeLessThanOrEqual(TELEGRAM_MAX_CHARS)
+    expect(chunks.join('').replace(/\s+/g, ' ')).toBe(text.replace(/\s+/g, ' '))
+  })
+
+  it('hard-cuts a single unbroken token longer than the limit', () => {
+    const chunks = splitTelegramText('x'.repeat(TELEGRAM_MAX_CHARS * 2 + 10))
+    expect(chunks).toHaveLength(3)
+    expect(chunks.join('')).toHaveLength(TELEGRAM_MAX_CHARS * 2 + 10)
+  })
+
+  it('sends a long message as several messages instead of truncating', async () => {
+    const fetchSpy = okFetch()
+    const text = `START\n${'line\n'.repeat(2000)}END`
+
+    await sendMessage(text)
+
+    const sent = bodies(fetchSpy)
+    expect(sent.length).toBeGreaterThan(1)
+    for (const body of sent) expect(body.text.length).toBeLessThanOrEqual(TELEGRAM_MAX_CHARS)
+    expect(sent[0]?.text).toContain('START')
+    expect(sent.at(-1)?.text).toContain('END')
+  })
+
+  it('edits the first chunk and sends the overflow as follow-up messages', async () => {
+    const fetchSpy = okFetch()
+
+    await editMessage(`HEAD\n${'line\n'.repeat(2000)}TAIL`, 77)
+
+    const calls = fetchSpy.mock.calls
+    expect(String(calls[0]?.[0])).toContain('/editMessageText')
+    expect(bodies(fetchSpy)[0]?.text).toContain('HEAD')
+    const followUps = calls.slice(1)
+    expect(followUps.length).toBeGreaterThan(0)
+    for (const [url] of followUps) expect(String(url)).toContain('/sendMessage')
+    expect(bodies(fetchSpy).at(-1)?.text).toContain('TAIL')
+  })
+
+  it('delivers the full report from a live message instead of the truncated preview', async () => {
+    const fetchSpy = okFetch()
+    const live = await createLiveMessage('Screening', 'Working...')
+    expect(live).not.toBeNull()
+
+    const report = `REPORT-START\n${'detail\n'.repeat(2000)}REPORT-END`
+    await live?.finalize(report)
+
+    const sent = bodies(fetchSpy)
+    for (const body of sent) expect(body.text.length).toBeLessThanOrEqual(TELEGRAM_MAX_CHARS)
+    expect(sent.at(-1)?.text).toContain('REPORT-END')
   })
 })
 
