@@ -166,6 +166,61 @@ export function withDryRunTag(text: string): string {
   return `${DRY_RUN_PREFIX}\n${text}`
 }
 
+/** Telegram Bot API limit for `sendMessage` / `editMessageText`. */
+export const TELEGRAM_MAX_CHARS = 4096
+
+/**
+ * Split text into Telegram-sized chunks without dropping anything.
+ *
+ * Prefers paragraph, then line, then word boundaries; a hard cut only happens
+ * when a single word is longer than the limit. Each chunk is returned without
+ * stripping its own content — only the whitespace at the split point goes.
+ */
+export function splitTelegramText(text: string, limit: number = TELEGRAM_MAX_CHARS): string[] {
+  const body = String(text ?? '')
+  if (body.length <= limit) return [body]
+  const chunks: string[] = []
+  let rest = body
+  while (rest.length > limit) {
+    const window = rest.slice(0, limit)
+    let cut = limit
+    for (const separator of ['\n\n', '\n', ' ']) {
+      const index = window.lastIndexOf(separator)
+      // Keep the separator in this chunk so `chunks.join('')` is lossless.
+      if (index > 0) {
+        cut = Math.min(limit, index + separator.length)
+        break
+      }
+    }
+    chunks.push(rest.slice(0, cut))
+    rest = rest.slice(cut)
+  }
+  if (rest.length > 0) chunks.push(rest)
+  return chunks
+}
+
+/** Chunks sized so the dry-run tag added by postTelegram still fits the limit. */
+function telegramChunks(text: string): string[] {
+  const tagLength = getDryRun() ? `${DRY_RUN_PREFIX}\n`.length : 0
+  return splitTelegramText(String(text), Math.max(1, TELEGRAM_MAX_CHARS - tagLength))
+}
+
+/**
+ * Send `text` as one or more messages. `decorate` runs per chunk so callers can
+ * attach a keyboard to the last message.
+ */
+async function sendChunked(
+  text: string,
+  decorate: (chunk: string, index: number, total: number) => Record<string, unknown> = () => ({}),
+): Promise<TelegramApiResponse | null> {
+  const chunks = telegramChunks(text)
+  let last: TelegramApiResponse | null = null
+  for (const [index, chunk] of chunks.entries()) {
+    last = await postTelegram('sendMessage', { text: chunk, ...decorate(chunk, index, chunks.length) })
+  }
+  return last
+}
+
 async function postTelegram(method: string, body: Record<string, unknown>): Promise<TelegramApiResponse | null> {
   const token = getEffectiveToken()
   const currentChatId = getEffectiveChatId()
@@ -233,7 +288,7 @@ async function postTelegramRaw(method: string, body: Record<string, unknown>): P
 export async function sendMessage(text: string): Promise<TelegramApiResponse | null> {
   notify('message', '💬', text.slice(0, 80), text)
   if (!getEffectiveToken() || !getEffectiveChatId()) return null
-  return postTelegram('sendMessage', { text: String(text).slice(0, 4096) })
+  return sendChunked(text)
 }
 
 /**
@@ -245,7 +300,7 @@ export async function sendMessage(text: string): Promise<TelegramApiResponse | n
  */
 async function sendPlain(text: string): Promise<TelegramApiResponse | null> {
   if (!getEffectiveToken() || !getEffectiveChatId()) return null
-  return postTelegram('sendMessage', { text: String(text).slice(0, 4096) })
+  return sendChunked(text)
 }
 
 interface InlineKeyboardButton {
@@ -259,18 +314,19 @@ export async function sendMessageWithButtons(
   inlineKeyboard: InlineKeyboardButton[][],
 ): Promise<TelegramApiResponse | null> {
   if (!getEffectiveToken() || !getEffectiveChatId()) return null
-  return postTelegram('sendMessage', {
-    text: String(text).slice(0, 4096),
-    reply_markup: { inline_keyboard: inlineKeyboard },
-  })
+  return sendChunked(text, (_chunk, index, total) =>
+    index === total - 1 ? { reply_markup: { inline_keyboard: inlineKeyboard } } : {},
+  )
 }
 
 export async function editMessage(text: string, messageId: number): Promise<TelegramApiResponse | null> {
   if (!getEffectiveToken() || !getEffectiveChatId() || !messageId) return null
-  return postTelegram('editMessageText', {
-    message_id: messageId,
-    text: String(text).slice(0, 4096),
-  })
+  const [head, ...rest] = telegramChunks(text)
+  const first = await postTelegram('editMessageText', { message_id: messageId, text: head })
+  // Telegram cannot edit a message past 4096 chars, so the overflow is sent as
+  // follow-up messages rather than dropped.
+  for (const chunk of rest) await postTelegram('sendMessage', { text: chunk })
+  return first
 }
 
 export async function editMessageWithButtons(
@@ -279,11 +335,18 @@ export async function editMessageWithButtons(
   inlineKeyboard: InlineKeyboardButton[][],
 ): Promise<TelegramApiResponse | null> {
   if (!getEffectiveToken() || !getEffectiveChatId() || !messageId) return null
-  return postTelegram('editMessageText', {
+  const [head, ...rest] = telegramChunks(text)
+  const keyboard = { reply_markup: { inline_keyboard: inlineKeyboard } }
+  const first = await postTelegram('editMessageText', {
     message_id: messageId,
-    text: String(text).slice(0, 4096),
-    reply_markup: { inline_keyboard: inlineKeyboard },
+    text: head,
+    ...(rest.length === 0 ? keyboard : {}),
   })
+  for (let index = 0; index < rest.length; index++) {
+    const isLast = index === rest.length - 1
+    await postTelegram('sendMessage', { text: rest[index], ...(isLast ? keyboard : {}) })
+  }
+  return first
 }
 
 export async function answerCallbackQuery(
@@ -440,13 +503,24 @@ export async function createLiveMessage(title: string, intro: string = 'Starting
     if (state.intro) sections.push(state.intro)
     if (state.toolLines.length > 0) sections.push(state.toolLines.join('\n'))
     if (state.footer) sections.push(state.footer)
-    return sections.join('\n\n').slice(0, 4096)
+    return sections.join('\n\n')
+  }
+
+  /**
+   * Progress text shown in the live message. Telegram cannot edit past 4096
+   * chars, so the preview is capped with a visible marker — the complete text is
+   * still delivered by finalize().
+   */
+  function renderPreview(): string {
+    const full = render()
+    if (full.length <= TELEGRAM_MAX_CHARS) return full
+    return `${full.slice(0, TELEGRAM_MAX_CHARS - 48)}\n… (live preview truncated)`
   }
 
   async function flushNow(): Promise<void> {
     state.flushTimer = null
     state.flushRequested = false
-    const text = render()
+    const text = renderPreview()
     if (state.lastRenderedText === text && state.messageId) {
       return
     }
@@ -503,6 +577,13 @@ export async function createLiveMessage(title: string, intro: string = 'Starting
         }
         if (state.flushPromise) await state.flushPromise
         state.footer = finalText
+        if (render().length > TELEGRAM_MAX_CHARS) {
+          // Keep the live message readable, then deliver the report in full.
+          state.footer = '📄 Full report follows.'
+          await flushNow()
+          await sendPlain(finalText)
+          return
+        }
         await flushNow()
       } finally {
         _liveMessageDepth = Math.max(0, _liveMessageDepth - 1)
