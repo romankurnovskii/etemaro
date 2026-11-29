@@ -20,7 +20,7 @@ import {
 } from '../shared/constants.js'
 import { setDryRun } from '../shared/flags.js'
 import type { AppConfig } from '../shared/types.js'
-import { numericConfig, resolveEnvString } from '../shared/utils.js'
+import { numericConfig, resolveEnvString, resolveField } from '../shared/utils.js'
 import { isHelpOrInfoCommand, loadAndValidateConfig } from './ConfigValidator.js'
 import { DEFAULT_AGENT_CONFIG } from './defaultAgentConfig.js'
 import { formatConfigLoadError } from './formatConfigLoadError.js'

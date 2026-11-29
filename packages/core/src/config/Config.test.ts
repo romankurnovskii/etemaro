@@ -681,3 +681,42 @@ describe('DEFAULT_AGENT_CONFIG template parity and validation', () => {
     })
   })
 })
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { config, reloadScreeningThresholds } from './Config.js'
+import * as fs from 'node:fs'
+
+describe('reloadScreeningThresholds', () => {
+  const originalExistsSync = fs.existsSync
+  const originalReadFileSync = fs.readFileSync
+
+  beforeEach(() => {
+    vi.spyOn(fs, 'existsSync').mockImplementation(() => true)
+    vi.spyOn(fs, 'readFileSync').mockImplementation(() => {
+      return JSON.stringify({
+        screening: {
+          common: {
+            minFeeActiveTvlRatio: 0.42,
+          },
+        },
+      })
+    })
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    // Restore original functions in case other tests rely on them
+    ;(fs.existsSync as any) = originalExistsSync
+    ;(fs.readFileSync as any) = originalReadFileSync
+  })
+
+  it('updates config.screening fields based on file changes', () => {
+    // Ensure initial value is not the test value
+    expect(config.screening.minFeeActiveTvlRatio).not.toBe(0.42)
+
+    // Invoke the reload function
+    reloadScreeningThresholds()
+
+    // Verify the config was updated
+    expect(config.screening.minFeeActiveTvlRatio).toBe(0.42)
+  })
+})
