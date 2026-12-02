@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   createAgent,
   fetchAgents,
@@ -109,5 +109,35 @@ describe('daemon API fetchers', () => {
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
     expect(url).toContain('/api/agents/a1/strategy')
     expect(JSON.parse(String(init.body))).toEqual({ strategyId: 'bid_ask' })
+  })
+})
+
+describe('daemon base URL', () => {
+  beforeEach(() => {
+    vi.resetModules()
+  })
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
+  })
+
+  it.each(['', '/', '///'])('normalizes trailing slashes for suffix "%s"', async (suffix) => {
+    vi.stubEnv('VITE_DAEMON_URL', `https://daemon.example.test${suffix}`)
+    const fetchMock = vi.fn(async () => jsonResponse({ agents: [] }))
+    vi.stubGlobal('fetch', fetchMock)
+    const { DAEMON_URL, WS_URL, fetchJson } = await import('./api')
+
+    await fetchJson('/api/agents', 'test-token')
+
+    expect(DAEMON_URL).toBe('https://daemon.example.test')
+    expect(DAEMON_URL.endsWith('/')).toBe(false)
+    expect(WS_URL).toBe('wss://daemon.example.test')
+    expect(WS_URL.endsWith('/')).toBe(false)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const [url] = fetchMock.mock.calls[0] as unknown as [string]
+    expect(url).toBe('https://daemon.example.test/api/agents')
+    expect(new URL(url).pathname).toBe('/api/agents')
+    expect(url).not.toContain('//api/agents')
   })
 })
