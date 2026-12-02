@@ -1,7 +1,9 @@
 import type { ManagedAgent, StrategySummary } from './ipc'
 
-export const DAEMON_URL =
+// Callers configuring VITE_DAEMON_URL must supply scheme and host for absolute WebSocket URLs.
+export const DAEMON_URL = (
   import.meta.env.VITE_DAEMON_URL || (import.meta.env.DEV ? 'http://127.0.0.1:8765' : location.origin)
+).replace(/\/+$/, '')
 
 export const WS_URL = DAEMON_URL.replace(/^http/, 'ws')
 
