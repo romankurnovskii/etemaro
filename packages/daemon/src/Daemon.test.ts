@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { __setStateFilePath, dataPath, type IpcStateSnapshot, STATE_FILENAME } from '@etemaro/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Daemon, type DaemonAdapters, getDeterministicCloseRule } from './Daemon.js'
 import { AgentSupervisor } from './server/AgentSupervisor.js'
@@ -1204,5 +1205,135 @@ describe('Daemon — host-only mode', () => {
     } finally {
       exitSpy.mockRestore()
     }
+  })
+})
+
+describe('Daemon — live telemetry is matched per position, not per pool', () => {
+  const POOL = 'SamePoolAddress1111111111111111111111111111'
+  const POS_ALPHA = 'PositionAlpha11111111111111111111111111111'
+  const POS_BRAVO = 'PositionBravo11111111111111111111111111111'
+
+  let adapters: DaemonAdapters
+  let daemon: Daemon
+  let statePath: string
+
+  function trackedRecord(fields: Record<string, unknown>) {
+    return {
+      pool: POOL,
+      pool_name: 'ALPHA/SOL',
+      strategy: 'bid_ask',
+      amount_sol: 1,
+      initial_value_usd: 100,
+      pnl_usd: 0,
+      pnl_pct: 0,
+      deployed_at: '2026-01-01T00:00:00.000Z',
+      closed: false,
+      ...fields,
+    }
+  }
+
+  function writeState(positions: Record<string, unknown>) {
+    fs.writeFileSync(
+      statePath,
+      JSON.stringify({ positions, recentEvents: [], lastUpdated: null, pendingLiquidations: {} }),
+      'utf8',
+    )
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    adapters = createMockAdapters()
+    daemon = new Daemon(adapters)
+    statePath = path.join(testDataDir, STATE_FILENAME)
+    __setStateFilePath(statePath)
+  })
+
+  afterEach(() => {
+    __setStateFilePath(dataPath(STATE_FILENAME))
+  })
+
+  it('routes each same-pool position its own live telemetry', () => {
+    writeState({
+      [POS_ALPHA]: trackedRecord({ position: POS_ALPHA }),
+      [POS_BRAVO]: trackedRecord({ position: POS_BRAVO }),
+    })
+    ;(daemon as any).latestLivePositions = [
+      {
+        position: POS_ALPHA,
+        pool: POOL,
+        pair: 'ALPHA/SOL',
+        pnl_true_usd: 5,
+        pnl_usd: 5,
+        pnl_pct: 5.5,
+        total_value_true_usd: 105,
+        total_value_usd: 105,
+        unclaimed_fees_true_usd: 1.5,
+        unclaimed_fees_usd: 1.5,
+      },
+      {
+        position: POS_BRAVO,
+        pool: POOL,
+        pair: 'ALPHA/SOL',
+        pnl_true_usd: -2,
+        pnl_usd: -2,
+        pnl_pct: -2.25,
+        total_value_true_usd: 98,
+        total_value_usd: 98,
+        unclaimed_fees_true_usd: 0.25,
+        unclaimed_fees_usd: 0.25,
+      },
+    ]
+    const broadcastState = vi.fn()
+    ;(daemon as any).ipcServer = { broadcastState }
+
+    ;(daemon as any).broadcastIpcState()
+
+    expect(broadcastState).toHaveBeenCalledTimes(1)
+    const snapshot: IpcStateSnapshot = broadcastState.mock.calls[0]?.[0]
+    const byAddress = new Map(snapshot.positions.map((p) => [p.positionAddress, p]))
+    expect(byAddress.size).toBe(2)
+    expect(byAddress.get(POS_ALPHA)).toMatchObject({
+      poolAddress: POOL,
+      pnlUsd: 5,
+      pnlPct: 5.5,
+      valueUsd: 105,
+      unclaimedFeesUsd: 1.5,
+    })
+    expect(byAddress.get(POS_BRAVO)).toMatchObject({
+      poolAddress: POOL,
+      pnlUsd: -2,
+      pnlPct: -2.25,
+      valueUsd: 98,
+      unclaimedFeesUsd: 0.25,
+    })
+  })
+
+  it('keeps the pool fallback for a tracked position with no discriminator', () => {
+    writeState({
+      [POS_ALPHA]: trackedRecord({ position: POS_ALPHA }),
+      legacyWithoutAddress: trackedRecord({ pool: POOL, initial_value_usd: 42 }),
+    })
+    ;(daemon as any).latestLivePositions = [
+      {
+        position: POS_ALPHA,
+        pool: POOL,
+        pair: 'ALPHA/SOL',
+        pnl_true_usd: 5,
+        pnl_usd: 5,
+        pnl_pct: 5.5,
+        total_value_true_usd: 105,
+        total_value_usd: 105,
+      },
+    ]
+    const broadcastState = vi.fn()
+    ;(daemon as any).ipcServer = { broadcastState }
+
+    ;(daemon as any).broadcastIpcState()
+
+    const snapshot: IpcStateSnapshot = broadcastState.mock.calls[0]?.[0]
+    const byAddress = new Map(snapshot.positions.map((p) => [p.positionAddress, p]))
+    expect(byAddress.get(POS_ALPHA)).toMatchObject({ pnlPct: 5.5, valueUsd: 105 })
+    // No `position` field on the record: the pre-existing pool match still applies.
+    expect(byAddress.get('')).toMatchObject({ poolAddress: POOL, pnlPct: 5.5, valueUsd: 105 })
   })
 })

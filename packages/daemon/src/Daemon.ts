@@ -3275,7 +3275,14 @@ IMPORTANT:
       const solMode = Boolean(config.management?.solMode)
       const round2 = (n: number | null | undefined) => (n == null ? undefined : Math.round(n * 100) / 100)
       const positions: IpcPositionSummary[] = tracked.map((p: any) => {
-        const live = this.latestLivePositions.find((lp: any) => lp.position === p.position || lp.pool === p.pool)
+        // Match live telemetry on the position's own address, never on the pool: two
+        // positions can share a pool, and a pool-keyed match would hand both of them
+        // the first same-pool entry in `latestLivePositions`. The pool match remains
+        // only as the legacy fallback for records that carry no position address.
+        const positionKey = p.position || p.position_address
+        const live = positionKey
+          ? this.latestLivePositions.find((lp: any) => (lp.position || lp.position_address) === positionKey)
+          : this.latestLivePositions.find((lp: any) => lp.pool === p.pool)
         const pnl = resolveLiveUsd(live?.pnl_true_usd, live?.pnl_usd ?? p.pnl_usd ?? 0, solMode)
         const pnlPct = Number(live?.pnl_pct ?? p.pnl_pct ?? p.peak_pnl_pct ?? 0)
         const tokenSymbol =
