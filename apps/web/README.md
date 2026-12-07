@@ -108,9 +108,9 @@ credentials. Per-agent tokens are never stored.
   in-range status, and uptime are not exposed over IPC and show "—".
 - **Dashboard** — live state snapshot (PnL, positions, cycle timers). Position asset split shows live
   liquidity amounts in token X / Y order, excluding unclaimed fees, and USD value shares only when held tokens
-  have valid prices. `pnl.source: 'rpc'` populates it from on-chain token balances; the `meteora_api`
-  portfolio-API path (including the RPC-source fallback, which carries no balances) and older daemons
-  show `—`.
+  have valid prices. The RPC path populates it, including when the portfolio API falls back to RPC. Direct
+  `meteora_api` responses (including an RPC-source fallback to the portfolio API) and older daemons without
+  balances show `—`.
 - **Tools** — the full agent tool catalog with JSON-Schema-driven forms; protected tools require an explicit confirm.
 - **Logs / Chat** — merged live log stream (console daemon + running agents) with info/warn/error, category,
   and agent filters; and a direct line to the console daemon's agent.
