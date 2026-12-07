@@ -106,7 +106,7 @@ credentials. Per-agent tokens are never stored.
   config), so the console connects to every running agent directly — the console daemon's WebSocket only
   carries its own logs and state. Logs are attributed to a card by exact `agentId` match only. Range bins,
   in-range status, asset split, and uptime are not exposed over IPC and show "—".
-- **Dashboard** — live state snapshot (PnL, positions, cycle timers).
+- **Dashboard** — live state snapshot (PnL, positions, cycle timers). Position asset split shows live liquidity amounts in token X / Y order, excluding unclaimed fees. USD value shares appear only when held tokens have valid prices; older daemons and API fallback snapshots without balances show `—`.
 - **Tools** — the full agent tool catalog with JSON-Schema-driven forms; protected tools require an explicit confirm.
 - **Logs / Chat** — merged live log stream (console daemon + running agents) with info/warn/error, category,
   and agent filters; and a direct line to the console daemon's agent.

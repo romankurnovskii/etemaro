@@ -3300,6 +3300,7 @@ IMPORTANT:
           positionAddress: p.position ?? p.position_address ?? '',
           poolAddress: p.pool ?? p.pool_address ?? '',
           tokenSymbol,
+          assetSplit: live?.assetSplit,
           pnlUsd: round2(pnl),
           pnlPct: Math.round(pnlPct * 100) / 100,
           valueUsd: round2(valueUsd),
