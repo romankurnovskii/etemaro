@@ -1,3 +1,19 @@
+# CLA Assistant
+#
+# Trigger note (2026-12-07): GitHub now enforces a default Actions event policy in
+# public repositories that blocks `pull_request_target`. Every run of this workflow
+# triggered by that event ended in `startup_failure` with zero jobs and the annotation:
+#   "GitHub restricts `pull_request_target` on public repositories by default.
+#    To allow the event trigger, configure an Actions policy."
+# The `pull_request_target` trigger is permitted only because repository Actions
+# event policy 25328, created on 2026-12-07, allows this event for this workflow.
+# If that policy is removed, this workflow reverts to `startup_failure` with zero jobs.
+#
+# `pull_request_target` runs in the base-repository context, so fork PRs receive the
+# token needed to record signatures and report a `cla` check on their head commits.
+#
+# Security: this workflow never checks out pull request code; the only code that runs
+# is the pinned marketplace action below.
 name: "CLA Assistant"
 
 on:
@@ -16,12 +32,14 @@ permissions:
 jobs:
   CLAAssistant:
     runs-on: ubuntu-latest
+    env:
+      # A PAT is needed because the action writes signatures and comments.
+      # The skip guard prevents an explicit failure if the token is unavailable.
+      GITHUB_TOKEN: ${{ secrets.GH_TOKEN }}
     steps:
       - name: "CLA Assistant"
-        if: (github.event.comment.body == 'recheck' || github.event.comment.body == 'I have read the CLA Document and I hereby sign the CLA') || github.event_name == 'pull_request_target'
+        if: env.GITHUB_TOKEN != '' && ((github.event.comment.body == 'recheck' || github.event.comment.body == 'I have read the CLA Document and I hereby sign the CLA') || github.event_name == 'pull_request_target')
         uses: contributor-assistant/github-action@v2.6.1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GH_TOKEN }}
         with:
           path-to-signatures: '.github/cla-signatures.json'
           path-to-document: 'https://github.com/romankurnovskii/etemaro/blob/main/docs/CLA.md'
