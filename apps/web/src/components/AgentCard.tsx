@@ -12,8 +12,8 @@ import { Button, Pill, type PillTone } from './ui'
 
 const RECENT_LOGS = 8
 
-/** Fields the daemon does not publish over IPC — shown once, not as four dashes. */
-const NOT_EXPOSED = ['Range bins', 'In range', 'Asset split', 'Uptime']
+/** Fields the daemon does not publish over IPC — shown once, not as repeated dashes. */
+const NOT_EXPOSED = ['Range bins', 'In range', 'Uptime']
 
 interface Props {
   agent: ManagedAgent
@@ -180,6 +180,30 @@ export function AgentCard(props: Props) {
             <span className="mono">
               {positions
                 .map((p) => `${p.tokenSymbol || DASH} · ${shortAddr(p.poolAddress)}`)
+                .slice(0, 3)
+                .join(', ')}
+              {positions.length > 3 ? ` +${positions.length - 3}` : ''}
+            </span>
+          )}
+        </Metric>
+        <Metric label="Asset split (X / Y)">
+          {positions === null ? (
+            DASH
+          ) : positions.length === 0 ? (
+            'No open position'
+          ) : (
+            <span className="mono">
+              {positions
+                .map((p) => {
+                  const split = p.assetSplit
+                  if (!split) return `${shortAddr(p.positionAddress)}: ${DASH}`
+                  const amounts = `${split.tokenXAmount} / ${split.tokenYAmount}`
+                  const shares =
+                    split.tokenXPercent == null
+                      ? ''
+                      : ` · ${split.tokenXPercent.toFixed(2)}% / ${(100 - split.tokenXPercent).toFixed(2)}% USD`
+                  return `${shortAddr(p.positionAddress)}: ${amounts}${shares}`
+                })
                 .slice(0, 3)
                 .join(', ')}
               {positions.length > 3 ? ` +${positions.length - 3}` : ''}

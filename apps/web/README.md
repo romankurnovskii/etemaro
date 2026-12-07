@@ -105,8 +105,12 @@ credentials. Per-agent tokens are never stored.
   Each managed agent is a separate process with its own IPC server (`connection.ipcPort` in its instance
   config), so the console connects to every running agent directly — the console daemon's WebSocket only
   carries its own logs and state. Logs are attributed to a card by exact `agentId` match only. Range bins,
-  in-range status, asset split, and uptime are not exposed over IPC and show "—".
-- **Dashboard** — live state snapshot (PnL, positions, cycle timers). Position asset split shows live liquidity amounts in token X / Y order, excluding unclaimed fees. USD value shares appear only when held tokens have valid prices; older daemons and API fallback snapshots without balances show `—`.
+  in-range status, and uptime are not exposed over IPC and show "—".
+- **Dashboard** — live state snapshot (PnL, positions, cycle timers). Position asset split shows live
+  liquidity amounts in token X / Y order, excluding unclaimed fees, and USD value shares only when held tokens
+  have valid prices. The RPC path populates it, including when the portfolio API falls back to RPC. Direct
+  `meteora_api` responses (including an RPC-source fallback to the portfolio API) and older daemons without
+  balances show `—`.
 - **Tools** — the full agent tool catalog with JSON-Schema-driven forms; protected tools require an explicit confirm.
 - **Logs / Chat** — merged live log stream (console daemon + running agents) with info/warn/error, category,
   and agent filters; and a direct line to the console daemon's agent.
