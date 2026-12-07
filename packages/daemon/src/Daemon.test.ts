@@ -1,13 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import {
-  __setStateFilePath,
-  dataPath,
-  type IpcStateSnapshot,
-  STATE_FILENAME,
-  trackPosition,
-} from '@etemaro/core'
+import { __setStateFilePath, dataPath, type IpcStateSnapshot, STATE_FILENAME, trackPosition } from '@etemaro/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Daemon, type DaemonAdapters, getDeterministicCloseRule } from './Daemon.js'
 import { AgentSupervisor } from './server/AgentSupervisor.js'
