@@ -6,7 +6,7 @@
   "types": "src/Daemon.ts",
   "scripts": {
     "build": "tsc",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc -b ../core && tsc --noEmit",
     "start": "node --import tsx src/Daemon.ts"
   },
   "dependencies": {
