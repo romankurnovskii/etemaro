@@ -76,8 +76,7 @@ export interface AgentControl {
 
 /** Result of an internal tool invocation. */
 type ToolOutcome =
-  | { ok: true; result: Record<string, unknown> }
-  | { ok: false; status: number; code: string; message: string }
+  { ok: true; result: Record<string, unknown> } | { ok: false; status: number; code: string; message: string }
 
 // ─── Internal State ─────────────────────────────────────────────────────────
 

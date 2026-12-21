@@ -718,11 +718,7 @@ export interface ManagementConfig {
 }
 
 export type SwapErrorCategory =
-  | 'liquidity.unavailable'
-  | 'liquidity.partial'
-  | 'slippage.exceeded'
-  | 'balance.insufficient'
-  | 'unknown'
+  'liquidity.unavailable' | 'liquidity.partial' | 'slippage.exceeded' | 'balance.insufficient' | 'unknown'
 
 export interface PendingLiquidation {
   mint: string

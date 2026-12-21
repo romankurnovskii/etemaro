@@ -1,6 +1,6 @@
 {
   "name": "@etemaro/cli",
-  "version": "4.5.0",
+  "version": "4.5.1",
   "type": "module",
   "main": "dist/Cli.js",
   "bin": {
@@ -16,17 +16,17 @@
     "ink": "^8.0.0",
     "ink-text-input": "^6.0.0",
     "react": "^19.3.1",
-    "ws": "^8.23.1"
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@etemaro/core": "workspace:*",
     "@etemaro/daemon": "workspace:*",
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/ws": "^8.18.2",
     "dotenv": "^18.0.10",
     "tsup": "^9.0.0",
     "tsx": "^4.23.16",
-    "typescript": "^7.0.2"
+    "typescript": "^7.1.2"
   }
 }

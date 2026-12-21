@@ -71,7 +71,7 @@ import {
   tools,
   updatePnlAndCheckExits,
 } from '@etemaro/core'
-import cron from 'node-cron'
+import cron, { type ScheduledTask } from 'node-cron'
 import { resolveBuildId } from './buildInfo.js'
 import { createDaemonAdapters } from './composition.js'
 
@@ -330,7 +330,7 @@ export class Daemon {
   private cronStarted = false // Tracks whether autonomous cron schedules and poller timers are running
 
   // Cron tasks
-  private cronTasks: cron.ScheduledTask[] = []
+  private cronTasks: ScheduledTask[] = []
   private pnlPollInterval: ReturnType<typeof setInterval> | null = null
   private opportunityPollInterval: ReturnType<typeof setInterval> | null = null
 
