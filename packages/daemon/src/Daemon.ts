@@ -3267,9 +3267,10 @@ IMPORTANT:
     try {
       const tracked = getTrackedPositions(true)
       const trackedSet = new Set(tracked.map((p: any) => p.position || p.position_address))
-      this.latestLivePositions = (this.latestLivePositions || []).filter((lp: any) =>
-        trackedSet.has(lp.position || lp.position_address),
-      )
+      this.latestLivePositions = (this.latestLivePositions || []).filter((lp: any) => {
+        const positionKey = lp.position || lp.position_address
+        return positionKey ? trackedSet.has(positionKey) : true
+      })
       // In solMode the plain *_usd position fields are SOL-denominated; the IPC
       // snapshot is labelled USD, so resolve real USD (or omit the value).
       const solMode = Boolean(config.management?.solMode)
@@ -3282,11 +3283,11 @@ IMPORTANT:
         const positionKey = p.position || p.position_address
         const live = positionKey
           ? this.latestLivePositions.find((lp: any) => (lp.position || lp.position_address) === positionKey)
-          : this.latestLivePositions.find((lp: any) => lp.pool === p.pool)
+          : this.latestLivePositions.find((lp: any) => lp.pool === (p.pool ?? p.pool_address))
         const pnl = resolveLiveUsd(live?.pnl_true_usd, live?.pnl_usd ?? p.pnl_usd ?? 0, solMode)
         const pnlPct = Number(live?.pnl_pct ?? p.pnl_pct ?? p.peak_pnl_pct ?? 0)
         const tokenSymbol =
-          live?.pair ?? p.pool_name ?? p.pair ?? p.tokenSymbol ?? (p.position ? p.position.slice(0, 8) : '')
+          live?.pair ?? p.pool_name ?? p.pair ?? p.tokenSymbol ?? (positionKey ? positionKey.slice(0, 8) : '')
         const initialUsd = Number(p.initial_value_usd)
         const valueUsd =
           resolveLiveUsd(live?.total_value_true_usd, live?.total_value_usd ?? live?.value_usd, solMode) ??
