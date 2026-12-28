@@ -93,7 +93,7 @@ export function AgentsView({ writeTools, strategies, onCreateStrategy }: Props) 
               <Button type="submit" variant="primary" disabled={!name.trim() || create.isPending}>
                 {create.isPending ? 'Creating…' : 'Create'}
               </Button>
-              <Button variant="quiet" onClick={onCreateStrategy}>
+              <Button type="button" variant="quiet" onClick={onCreateStrategy}>
                 New strategy
               </Button>
             </div>
@@ -110,7 +110,7 @@ export function AgentsView({ writeTools, strategies, onCreateStrategy }: Props) 
         <div className="msg msg-warn" role="status">
           <strong>Duplicate agentId.</strong> These instance configs share a <code>config.agentId</code>, so their logs
           merge and only one of each group can run at a time:{' '}
-          {duplicates.map((d) => `${d.agentId} (${d.agents.length})`).join(', ')}. Give each config a unique
+          {duplicates.map((d) => `${d.agentId} (${d.agents.length})`).join(', ')}. Give each config a unique{' '}
           <code>agentId</code> in the Config tab.
         </div>
       ) : null}

@@ -537,7 +537,7 @@ button:disabled {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  background: var(--canvas);
+  background: var(--surface);
   border: 1px solid var(--border);
   border-left: 3px solid var(--border);
   border-radius: var(--radius);
