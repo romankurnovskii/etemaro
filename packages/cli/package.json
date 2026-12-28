@@ -2,6 +2,11 @@
   "name": "@etemaro/cli",
   "version": "4.5.1",
   "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/romankurnovskii/etemaro.git",
+    "directory": "packages/cli"
+  },
   "main": "dist/Cli.js",
   "bin": {
     "etemaro": "dist/Cli.js"
