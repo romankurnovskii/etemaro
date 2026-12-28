@@ -17,13 +17,14 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '22'
           registry-url: 'https://registry.npmjs.org'
+          package-manager-cache: false
 
       - name: Install pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -49,25 +50,9 @@ jobs:
             echo "should_publish=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Verify npm credentials
-        if: steps.check.outputs.should_publish == 'true'
-        run: |
-          if [ -z "$NODE_AUTH_TOKEN" ]; then
-            echo "::error::NPM_TOKEN secret is not set. See docs/RELEASING.md."
-            exit 1
-          fi
-          npm whoami || {
-            echo "::error::npm rejected NPM_TOKEN (expired or revoked). Mint a new granular token with publish rights on @etemaro and update the secret. See docs/RELEASING.md."
-            exit 1
-          }
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-
       - name: Publish to NPM
         if: steps.check.outputs.should_publish == 'true'
-        run: pnpm --filter @etemaro/cli publish --access public --no-git-checks --provenance
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: pnpm --filter @etemaro/cli publish --access public --no-git-checks
 
       - name: Create GitHub Release
         if: steps.check.outputs.should_publish == 'true'
