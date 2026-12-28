@@ -26,14 +26,15 @@ git push origin main --follow-tags
 
 The `v*` tag starts `.github/workflows/release-cli.yml`, which builds the web
 console, bundles `dist/web` into the CLI package, publishes to npm and creates a
-GitHub release with `Cli.cjs`.
+GitHub release.
 
 The workflow reads the version from `packages/cli/package.json` (`VERSION`) and:
 
 1. skips the npm publish if `@etemaro/cli@$VERSION` is already on the registry;
 2. otherwise runs `npm publish --access public` **in `packages/cli`** (OIDC trusted
    publishing, no token — see [npm publishing](#npm-publishing-oidc-trusted-publishing));
-3. creates the GitHub release for `tag_name: v$VERSION` with `Cli.cjs` attached.
+3. creates the GitHub release for `tag_name: v$VERSION` (auto-generated notes; no
+   build asset attached — releases are distributed via npm).
 
 Because the tag name is derived from `packages/cli/package.json`, the tag and the
 package version must agree: a tag `v4.x.0` must accompany a committed
@@ -113,8 +114,7 @@ step too — create that release manually:
 
 ```bash
 gh release create v4.x.0 --repo romankurnovskii/etemaro \
-  --title "v4.x.0" --generate-notes \
-  packages/cli/dist/Cli.cjs   # optional; must be built first
+  --title "v4.x.0" --generate-notes
 ```
 
 Re-run a failed job whose version is still unpublished with `gh run rerun <run-id>`
