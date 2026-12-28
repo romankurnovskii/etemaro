@@ -28,6 +28,21 @@ The `v*` tag starts `.github/workflows/release-cli.yml`, which builds the web
 console, bundles `dist/web` into the CLI package, publishes to npm and creates a
 GitHub release with `Cli.cjs`.
 
+The workflow reads the version from `packages/cli/package.json` (`VERSION`) and:
+
+1. skips the npm publish if `@etemaro/cli@$VERSION` is already on the registry;
+2. otherwise runs `npm publish --access public` **in `packages/cli`** (OIDC trusted
+   publishing, no token — see [npm publishing](#npm-publishing-oidc-trusted-publishing));
+3. creates the GitHub release for `tag_name: v$VERSION` with `Cli.cjs` attached.
+
+Because the tag name is derived from `packages/cli/package.json`, the tag and the
+package version must agree: a tag `v4.x.0` must accompany a committed
+`packages/cli/package.json` at `4.x.0`. Steps 2 and 3 are both guarded by the
+version check, so if the publish starts from a `workflow_dispatch` run on `main`
+and the release step fails, a later tag push sees the version on npm and skips
+**both** steps — create that release by hand (see
+[Troubleshooting](#troubleshooting)).
+
 Verify the published artifacts:
 
 ```bash
@@ -58,32 +73,61 @@ The formula installs the tarball, strips `devDependencies` (they point at
 workspace packages that are not on npm), runs `npm install --omit=dev`, and
 symlinks `dist/Cli.cjs`. Do not copy `dist/` alone — the CLI needs `ws`.
 
-## npm credentials
+## npm publishing (OIDC trusted publishing)
 
-`release-cli.yml` authenticates with the `NPM_TOKEN` repository secret.
+`release-cli.yml` publishes with **npm OIDC trusted publishing**. There is no
+`NPM_TOKEN` secret to store, rotate or expire: GitHub mints a short-lived OIDC
+token for the job and npm trusts it.
 
-- Use a **granular access token**, scoped to `@etemaro`, with *Read and write*
-  package permissions and "bypass 2FA" enabled for CI.
-- Granular tokens expire. A 90-day token stops working on day 91 and npm
-  reports it as `E404 Not Found - PUT https://registry.npmjs.org/@etemaro%2fcli`
-  (npm hides auth failures for scoped packages behind 404).
-- `E401 Unauthorized - credential_not_found` from `npm whoami` means the same
-  thing locally: the token in `~/.npmrc` is dead.
+Requirements, all of which must hold for a publish to work:
 
-Rotate:
+- **Trusted publisher on npmjs** for `@etemaro/cli`: GitHub Actions,
+  organization/user `romankurnovskii`, repository `etemaro`, workflow filename
+  `release-cli.yml`, environment blank, permission **allow `npm publish`**.
+  Change any of those four and the publish fails with the scoped-package 404
+  (`E404 Not Found - PUT https://registry.npmjs.org/@etemaro%2fcli` — npm hides
+  auth failures for scoped packages behind 404).
+- **Workflow permissions:** `id-token: write` (plus `contents: write` for the
+  GitHub release). Already set in `release-cli.yml`.
+- **Node 24** in the workflow. OIDC trusted publishing needs npm **≥ 11.5.2**;
+  Node 22 ships npm 10, which silently skips OIDC and fails with `ENEEDAUTH`
+  instead of publishing. Do not pin `node-version` back to 22.
+- **`repository` metadata in `packages/cli/package.json`**
+  (`"repository": { "type": "git", "url": "git+https://github.com/romankurnovskii/etemaro.git", "directory": "packages/cli" }`).
+  npm rejects a publish from CI without it (`E422` / "Automatic provenance
+  generation … requires repository") or drops the provenance attestation. The
+  published tarball's `gitHead` is the commit the workflow ran on, and the
+  provenance attestation is visible via
+  `npm view @etemaro/cli@<version> dist.attestations`.
+- Publish must run **from `packages/cli`** (`working-directory: packages/cli`),
+  because provenance derives the package path from the repository URL.
 
-1. Create the token at <https://www.npmjs.com/settings/~/tokens>.
-2. `gh secret set NPM_TOKEN` (paste the token when prompted).
-3. Re-run the failed job: `gh run rerun <run-id>`. No re-tag needed — the tag
-   still points at the release commit.
+The GitHub release step uses the `GH_TOKEN` repository secret for
+`softprops/action-gh-release` and passes `tag_name: v$VERSION`; without
+`tag_name` it fails with `GitHub Releases requires a tag`.
 
-Set a calendar reminder for token expiry; nothing warns you in advance.
+If a publish ever needs a manual fix, do not add a token back: fix the trusted
+publisher / Node version / metadata first, then re-run. A version that is
+already on npm cannot be republished and makes the workflow skip the release
+step too — create that release manually:
+
+```bash
+gh release create v4.x.0 --repo romankurnovskii/etemaro \
+  --title "v4.x.0" --generate-notes \
+  packages/cli/dist/Cli.cjs   # optional; must be built first
+```
+
+Re-run a failed job whose version is still unpublished with `gh run rerun <run-id>`
+(no re-tag needed — the tag still points at the release commit).
 
 ## Troubleshooting
 
 | Symptom | Cause |
 | --- | --- |
-| `404 ... is not in this registry` on publish | token expired or lacks publish rights for the scope |
-| `401 credential_not_found` | token revoked / wrong registry in `.npmrc` |
+| `404 ... is not in this registry` on publish | trusted publisher on npmjs does not match the workflow (repo / workflow filename / permission) or the package has no trusted publisher configured |
+| `ENEEDAUTH` / OIDC never attempted | npm < 11.5.2 in the runner — check `node -v` / `npm -v`; must be Node 24 |
+| `E422` / provenance warning on publish | `repository` metadata missing from `packages/cli/package.json`, or publish was not run from `packages/cli` |
+| `GitHub Releases requires a tag` | release step ran without `tag_name` — it must pass `tag_name: v$VERSION` |
+| Release page missing after a successful publish | the version was already on npm when the workflow ran, so the release step was skipped — create it with `gh release create` |
 | `dist/web` missing from the tarball | `apps/web` was not built first — the root `build` script does this |
 | Formula installs but `etemaro` cannot find `ws` | `dist/` was copied without `npm install --omit=dev` |
