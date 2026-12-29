@@ -122,16 +122,23 @@ export function ConfigView({ agents }: { agents: ManagedAgent[] }) {
       <div className="card">
         <h2>Configuration</h2>
         <p className="muted">Select an agent from the list to view and edit its configuration.</p>
-        <div className="mt">
-          {agents.map((agent) => (
-            <button key={agent.id} type="button" className="tool-item" onClick={() => setSelectedAgent(agent)}>
-              <div className="name">
-                {agent.name} <span className="small muted">({agent.id})</span>
-              </div>
-              <div className="desc">{agent.configPath}</div>
-            </button>
-          ))}
-        </div>
+        {agents.length === 0 ? (
+          <div className="empty mt">
+            <p>No agents configured yet.</p>
+            <p className="muted small">Create an agent on the Agents tab to edit its configuration here.</p>
+          </div>
+        ) : (
+          <div className="mt">
+            {agents.map((agent) => (
+              <button key={agent.id} type="button" className="tool-item" onClick={() => setSelectedAgent(agent)}>
+                <div className="name">
+                  {agent.name} <span className="small muted">({agent.id})</span>
+                </div>
+                <div className="desc">{agent.configPath}</div>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     )
   }

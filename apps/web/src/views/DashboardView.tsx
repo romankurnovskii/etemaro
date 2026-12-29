@@ -75,7 +75,10 @@ export function DashboardView({ snapshot }: { snapshot: StateSnapshot | null }) 
     return (
       <section className="card">
         <h2>Status</h2>
-        <p className="muted">Waiting for the agent state snapshot. Is the daemon running?</p>
+        <p className="muted">
+          Waiting for the agent state snapshot from <span className="mono">{DAEMON_URL}</span>. Start the daemon with{' '}
+          <span className="mono">etemaro serve</span> or check bearer token settings under Connection.
+        </p>
       </section>
     )
   }

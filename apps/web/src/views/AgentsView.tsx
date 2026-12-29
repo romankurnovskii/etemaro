@@ -3,6 +3,8 @@ import { AgentCard } from '../components/AgentCard'
 import { Button, Field, Pill } from '../components/ui'
 import { useAgentMutations, useAgentsQuery } from '../hooks/useAgentsQuery'
 import { useHealthQuery } from '../hooks/useHealthQuery'
+import { deriveStatus } from '../lib/agentActivity'
+import { isLiveAgent } from '../lib/agentSafety'
 import type { StrategySummary } from '../lib/ipc'
 import { logsForAgent } from '../lib/logs'
 import { useConnectionStore } from '../stores/connectionStore'
@@ -45,6 +47,19 @@ export function AgentsView({ writeTools, strategies, onCreateStrategy }: Props) 
   const agents = agentsQuery.data?.agents ?? []
   const duplicates = agentsQuery.data?.duplicateAgentIds ?? []
   const running = agents.filter((a) => a.running).length
+  const liveCount = agents.filter((a) => isLiveAgent(a)).length
+  const errorCount = agents.filter((a) => {
+    const t = telemetry[a.id]
+    const status = deriveStatus({
+      running: a.running,
+      hasTelemetry: t?.link === 'connected',
+      snapshot: t?.snapshot ?? null,
+      logs: logsForAgent(logs, a.id),
+      writeTools,
+    })
+    return status === 'error'
+  }).length
+  const stoppedCount = agents.length - running
 
   const submit = () => {
     const value = name.trim()
@@ -122,6 +137,35 @@ export function AgentsView({ writeTools, strategies, onCreateStrategy }: Props) 
             Retry
           </Button>
         </div>
+      ) : null}
+
+      {agents.length > 0 ? (
+        <section className="metrics fleet-summary" aria-label="Fleet overview">
+          <div className="metric">
+            <div className="label">Configured</div>
+            <div className="value">{agents.length}</div>
+          </div>
+          <div className="metric">
+            <div className="label">Running</div>
+            <div className="value pos">{running}</div>
+          </div>
+          <div className="metric">
+            <div className="label">Stopped</div>
+            <div className="value">{stoppedCount}</div>
+          </div>
+          <div className="metric">
+            <div className="label">Errors</div>
+            <div className={`value${errorCount > 0 ? ' neg' : ''}`}>{errorCount}</div>
+          </div>
+          <div className="metric">
+            <div className="label">Strategies</div>
+            <div className="value">{strategies.length}</div>
+          </div>
+          <div className="metric">
+            <div className="label">Live mode</div>
+            <div className="value">{liveCount}</div>
+          </div>
+        </section>
       ) : null}
 
       {agentsQuery.isPending ? (

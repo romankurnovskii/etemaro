@@ -46,6 +46,7 @@ export function ToolsView({ catalog, initialToolName }: Props) {
   const [args, setArgs] = useState<Record<string, unknown>>({})
   const [confirm, setConfirm] = useState(false)
   const [result, setResult] = useState<string | null>(null)
+  const [formError, setFormError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
 
   // Each tool gets a fresh form: args from one tool must never leak into another.
@@ -54,6 +55,7 @@ export function ToolsView({ catalog, initialToolName }: Props) {
     setArgs({})
     setConfirm(false)
     setResult(null)
+    setFormError(null)
   }
 
   useEffect(() => {
@@ -62,6 +64,7 @@ export function ToolsView({ catalog, initialToolName }: Props) {
       setArgs({})
       setConfirm(false)
       setResult(null)
+      setFormError(null)
     }
   }, [initialToolName])
 
@@ -76,6 +79,7 @@ export function ToolsView({ catalog, initialToolName }: Props) {
     if (!tool) return
     setPending(true)
     setResult(null)
+    setFormError(null)
     try {
       const body = { name: tool.name, args: normalizeArgs(tool, args), confirm }
       const res = await fetchJson<unknown>('/api/tool', token, {
@@ -85,7 +89,7 @@ export function ToolsView({ catalog, initialToolName }: Props) {
       })
       setResult(JSON.stringify(res, null, 2))
     } catch (e) {
-      setResult(e instanceof Error ? e.message : String(e))
+      setFormError(e instanceof Error ? e.message : String(e))
     } finally {
       setPending(false)
     }
@@ -106,9 +110,10 @@ export function ToolsView({ catalog, initialToolName }: Props) {
             >
               <div className="name">
                 {t.name}{' '}
-                <span className={`badge ${t.isProtected ? 'badge-write' : 'badge-read'}`}>
-                  {t.isProtected ? 'write' : 'read'}
+                <span className={`badge ${t.isWrite ? 'badge-write' : 'badge-read'}`}>
+                  {t.isWrite ? 'write' : 'read'}
                 </span>
+                {t.isProtected && !t.isWrite ? <span className="badge badge-write">protected</span> : null}
               </div>
               <div className="desc">{t.description}</div>
             </button>
@@ -146,10 +151,15 @@ export function ToolsView({ catalog, initialToolName }: Props) {
                   </span>
                 </label>
               ) : null}
-              <Button type="submit" variant="primary" disabled={pending}>
+              <Button type="submit" variant="primary" disabled={pending || (tool.isProtected && !confirm)}>
                 {pending ? 'Running…' : 'Run tool'}
               </Button>
             </form>
+            {formError ? (
+              <p className="msg msg-error mt" role="alert">
+                {formError}
+              </p>
+            ) : null}
             {result ? (
               <div className="result-wrap mt">
                 <div className="result-head">
