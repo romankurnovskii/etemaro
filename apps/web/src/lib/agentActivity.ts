@@ -123,3 +123,23 @@ export function lastDecision(logs: readonly LogRecord[]): { text: string; ts: st
   }
   return null
 }
+
+export const AGENT_STATUSES: readonly AgentStatus[] = ['running', 'idle', 'stopped', 'error']
+
+export type FleetFilter = AgentStatus | 'all'
+
+export interface FleetSummary {
+  total: number
+  byStatus: Record<AgentStatus, number>
+}
+
+/** Fleet overview counts for the Agents/Visualizer header (issue #342 B). */
+export function summarizeFleet(statuses: readonly AgentStatus[]): FleetSummary {
+  const byStatus: Record<AgentStatus, number> = { running: 0, idle: 0, stopped: 0, error: 0 }
+  for (const status of statuses) byStatus[status] += 1
+  return { total: statuses.length, byStatus }
+}
+
+export function matchesFleetFilter(status: AgentStatus, filter: FleetFilter): boolean {
+  return filter === 'all' || status === filter
+}

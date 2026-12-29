@@ -125,3 +125,17 @@ describe('lastTool / lastDecision', () => {
     expect(lastDecision([rec('agent', 'Step 1/10')])).toBeNull()
   })
 })
+
+describe('summarizeFleet / matchesFleetFilter', () => {
+  it('counts every status and the total', async () => {
+    const { summarizeFleet, matchesFleetFilter } = await import('./agentActivity')
+    expect(summarizeFleet(['running', 'running', 'idle', 'error'])).toEqual({
+      total: 4,
+      byStatus: { running: 2, idle: 1, stopped: 0, error: 1 },
+    })
+    expect(summarizeFleet([])).toEqual({ total: 0, byStatus: { running: 0, idle: 0, stopped: 0, error: 0 } })
+    expect(matchesFleetFilter('error', 'all')).toBe(true)
+    expect(matchesFleetFilter('error', 'error')).toBe(true)
+    expect(matchesFleetFilter('idle', 'error')).toBe(false)
+  })
+})

@@ -4,6 +4,7 @@ import { Button, Field, Pill } from '../components/ui'
 import { useAgentMutations, useAgentsQuery } from '../hooks/useAgentsQuery'
 import { useHealthQuery } from '../hooks/useHealthQuery'
 import type { StrategySummary } from '../lib/ipc'
+import { AGENT_STATUSES, deriveStatus, type FleetFilter, matchesFleetFilter, summarizeFleet } from '../lib/agentActivity'
 import { logsForAgent } from '../lib/logs'
 import { useConnectionStore } from '../stores/connectionStore'
 import { useLogsStore } from '../stores/logsStore'
@@ -29,6 +30,7 @@ function useNow(intervalMs: number): number {
 
 export function AgentsView({ writeTools, strategies, onCreateStrategy }: Props) {
   const [name, setName] = useState('')
+  const [filter, setFilter] = useState<FleetFilter>('all')
   const now = useNow(CLOCK_TICK_MS)
 
   const token = useUiStore((s) => s.token)
@@ -44,7 +46,24 @@ export function AgentsView({ writeTools, strategies, onCreateStrategy }: Props) 
 
   const agents = agentsQuery.data?.agents ?? []
   const duplicates = agentsQuery.data?.duplicateAgentIds ?? []
-  const running = agents.filter((a) => a.running).length
+  // Same per-agent derivation AgentCard uses, so header counts match card pills.
+  const statusById = new Map(
+    agents.map((agent) => {
+      const t = telemetry[agent.id]
+      return [
+        agent.id,
+        deriveStatus({
+          running: agent.running,
+          hasTelemetry: t?.link === 'connected',
+          snapshot: t?.snapshot ?? null,
+          logs: logsForAgent(logs, agent.id),
+          writeTools,
+        }),
+      ] as const
+    }),
+  )
+  const fleet = summarizeFleet([...statusById.values()])
+  const visible = agents.filter((agent) => matchesFleetFilter(statusById.get(agent.id) ?? 'stopped', filter))
 
   const submit = () => {
     const value = name.trim()
@@ -58,7 +77,7 @@ export function AgentsView({ writeTools, strategies, onCreateStrategy }: Props) 
         <div>
           <h2>Agents</h2>
           <p className="muted">
-            {agents.length} configured · {running} running. Live data is read from each running agent's own IPC port;
+            {fleet.total} configured · {fleet.byStatus.running} running · {fleet.byStatus.idle} idle · {fleet.byStatus.stopped} stopped · {fleet.byStatus.error} error. Live data is read from each running agent's own IPC port;
             loop phase is inferred from that agent's logs.
           </p>
           {/* The process serving this console is either an agent itself (default)
@@ -106,6 +125,23 @@ export function AgentsView({ writeTools, strategies, onCreateStrategy }: Props) 
         </form>
       </section>
 
+      {agents.length > 0 ? (
+        <fieldset className="sev-toggles" aria-label="Filter agents by status">
+          <legend className="sr-only">Filter agents by status</legend>
+          {(['all', ...AGENT_STATUSES] as FleetFilter[]).map((f) => (
+            <button
+              type="button"
+              key={f}
+              className="btn btn-sm sev-toggle"
+              aria-pressed={filter === f}
+              onClick={() => setFilter(f)}
+            >
+              {f} <span className="count">{f === 'all' ? fleet.total : fleet.byStatus[f]}</span>
+            </button>
+          ))}
+        </fieldset>
+      ) : null}
+
       {duplicates.length > 0 ? (
         <div className="msg msg-warn" role="status">
           <strong>Duplicate agentId.</strong> These instance configs share a <code>config.agentId</code>, so their logs
@@ -131,9 +167,18 @@ export function AgentsView({ writeTools, strategies, onCreateStrategy }: Props) 
           <p>No agents configured yet.</p>
           <p className="muted small">Create one above — it starts in dry-run mode.</p>
         </div>
+      ) : visible.length === 0 ? (
+        <div className="empty">
+          <p>No agents with status “{filter}”.</p>
+          <p className="muted small">
+            <Button size="sm" variant="quiet" onClick={() => setFilter('all')}>
+              Show all agents
+            </Button>
+          </p>
+        </div>
       ) : (
         <div className="agent-grid">
-          {agents.map((agent) => {
+          {visible.map((agent) => {
             const busy = setRunning.isPending && setRunning.variables?.id === agent.id
             const actionError =
               setRunning.error && setRunning.variables?.id === agent.id ? setRunning.error.message : undefined
