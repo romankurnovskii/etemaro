@@ -1374,3 +1374,141 @@ describe('IPC live asset composition', () => {
     expect(broadcastState.mock.calls[1]?.[0].positions.every((p: any) => !p.assetSplit)).toBe(true)
   })
 })
+
+describe('Daemon — legacy live-position compatibility', () => {
+  const POOL = 'LegacyPoolAddress11111111111111111111111111111'
+  const POS_ALPHA = 'LegacyPositionAlpha11111111111111111111111111'
+  const POS_BRAVO = 'LegacyPositionBravo11111111111111111111111111'
+
+  let daemon: any
+  let statePath: string
+
+  function trackedRecord(fields: Record<string, unknown>) {
+    return {
+      pool: POOL,
+      pool_name: 'LEGACY/SOL',
+      strategy: 'bid_ask',
+      amount_sol: 1,
+      initial_value_usd: 100,
+      pnl_usd: 0,
+      pnl_pct: 0,
+      deployed_at: '2026-01-01T00:00:00.000Z',
+      closed: false,
+      ...fields,
+    }
+  }
+
+  function writeState(positions: Record<string, unknown>) {
+    fs.writeFileSync(
+      statePath,
+      JSON.stringify({ positions, recentEvents: [], lastUpdated: null, pendingLiquidations: {} }),
+      'utf8',
+    )
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    daemon = new Daemon(createMockAdapters()) as any
+    statePath = path.join(testDataDir, STATE_FILENAME)
+    __setStateFilePath(statePath)
+  })
+
+  afterEach(() => {
+    __setStateFilePath(dataPath(STATE_FILENAME))
+  })
+
+  it('keeps legacy address-less live telemetry in the filtered set and aggregate PnL', () => {
+    writeState({
+      addressed: trackedRecord({ position: POS_ALPHA, pool: 'another-pool' }),
+    })
+    daemon.latestLivePositions = [
+      {
+        pool: POOL,
+        pnl_usd: 12.34,
+        total_value_usd: 112.34,
+        unclaimed_fees_usd: 1.2,
+      },
+    ]
+    const broadcastState = vi.fn()
+    daemon.ipcServer = { broadcastState }
+
+    daemon.broadcastIpcState()
+
+    expect(daemon.latestLivePositions).toHaveLength(1)
+    const snapshot: IpcStateSnapshot = broadcastState.mock.calls[0]?.[0]
+    expect(snapshot.totalPnlUsd).toBe(12.34)
+    expect(snapshot.unclaimedFeesUsd).toBe(1.2)
+  })
+
+  it('keeps two address-keyed live records in the same pool distinct', () => {
+    writeState({
+      alpha: trackedRecord({ position: POS_ALPHA }),
+      bravo: trackedRecord({ position_address: POS_BRAVO }),
+    })
+    daemon.latestLivePositions = [
+      { position: POS_ALPHA, pool: POOL, pnl_usd: 5 },
+      { position_address: POS_BRAVO, pool: POOL, pnl_usd: -2 },
+    ]
+    daemon.ipcServer = { broadcastState: vi.fn() }
+
+    daemon.broadcastIpcState()
+
+    expect(daemon.latestLivePositions).toHaveLength(2)
+    expect(daemon.latestLivePositions.map((lp: any) => lp.position ?? lp.position_address).sort()).toEqual(
+      [POS_ALPHA, POS_BRAVO].sort(),
+    )
+  })
+
+  it('uses pool_address to resolve telemetry for an address-less tracked record', () => {
+    writeState({
+      legacy: trackedRecord({ pool: undefined, pool_address: POOL, pnl_usd: -99, initial_value_usd: 1 }),
+    })
+    daemon.latestLivePositions = [
+      {
+        pool: POOL,
+        pair: 'LEGACY/SOL',
+        pnl_true_usd: 7.89,
+        pnl_usd: 7.89,
+        total_value_true_usd: 107.89,
+        total_value_usd: 107.89,
+      },
+    ]
+    const broadcastState = vi.fn()
+    daemon.ipcServer = { broadcastState }
+
+    daemon.broadcastIpcState()
+
+    const snapshot: IpcStateSnapshot = broadcastState.mock.calls[0]?.[0]
+    expect(snapshot.positions).toHaveLength(1)
+    expect(snapshot.positions[0]).toMatchObject({ pnlUsd: 7.89, valueUsd: 107.89 })
+  })
+
+  it('derives tokenSymbol from position_address when no display label is available', () => {
+    writeState({
+      legacyAlias: trackedRecord({ position_address: POS_ALPHA, pool_name: undefined }),
+    })
+    daemon.latestLivePositions = []
+    const broadcastState = vi.fn()
+    daemon.ipcServer = { broadcastState }
+
+    daemon.broadcastIpcState()
+
+    const snapshot: IpcStateSnapshot = broadcastState.mock.calls[0]?.[0]
+    expect(snapshot.positions[0]?.tokenSymbol).toBe(POS_ALPHA.slice(0, 8))
+  })
+
+  it('passes through a summary without assetSplit without throwing', () => {
+    writeState({
+      withoutSplit: trackedRecord({ position: POS_ALPHA }),
+    })
+    daemon.latestLivePositions = [{ position: POS_ALPHA, pool: POOL, pnl_usd: 0 }]
+    const broadcastState = vi.fn()
+    daemon.ipcServer = { broadcastState }
+
+    expect(() => daemon.broadcastIpcState()).not.toThrow()
+
+    const snapshot: IpcStateSnapshot = broadcastState.mock.calls[0]?.[0]
+    expect(snapshot.positions[0]?.assetSplit).toBeUndefined()
+    expect(snapshot.positions[0]?.assetSplit ?? '—').toBe('—')
+  })
+})
