@@ -192,22 +192,35 @@ export function AgentCard(props: Props) {
           ) : positions.length === 0 ? (
             'No open position'
           ) : (
-            <span className="mono">
-              {positions
-                .map((p) => {
-                  const split = p.assetSplit
-                  if (!split) return `${shortAddr(p.positionAddress)}: ${DASH}`
-                  const amounts = `${split.tokenXAmount} / ${split.tokenYAmount}`
-                  const shares =
-                    split.tokenXPercent == null
-                      ? ''
-                      : ` · ${split.tokenXPercent.toFixed(2)}% / ${(100 - split.tokenXPercent).toFixed(2)}% USD`
-                  return `${shortAddr(p.positionAddress)}: ${amounts}${shares}`
-                })
-                .slice(0, 3)
-                .join(', ')}
-              {positions.length > 3 ? ` +${positions.length - 3}` : ''}
-            </span>
+            <div>
+              {positions.slice(0, 3).map((p) => {
+                const split = p.assetSplit
+                if (!split) {
+                  return (
+                    <div key={p.positionAddress || p.poolAddress} className="split-row mono">
+                      {shortAddr(p.positionAddress)}: {DASH}
+                    </div>
+                  )
+                }
+                const xPct = split.tokenXPercent == null ? null : Math.max(0, Math.min(100, split.tokenXPercent))
+                const yPct = xPct == null ? null : 100 - xPct
+                return (
+                  <div key={p.positionAddress || p.poolAddress} className="split-row">
+                    <div className="mono small">
+                      {shortAddr(p.positionAddress)}: {split.tokenXAmount} / {split.tokenYAmount}
+                      {xPct != null && yPct != null ? ` · ${xPct.toFixed(1)}% / ${yPct.toFixed(1)}%` : ''}
+                    </div>
+                    {xPct != null && yPct != null ? (
+                      <div className="split-bar" aria-hidden="true">
+                        <span className="split-bar-x" style={{ width: `${xPct}%` }} />
+                        <span className="split-bar-y" style={{ width: `${yPct}%` }} />
+                      </div>
+                    ) : null}
+                  </div>
+                )
+              })}
+              {positions.length > 3 ? <div className="muted small mt">+{positions.length - 3} more</div> : null}
+            </div>
           )}
         </Metric>
         <Metric label="Last tool">
